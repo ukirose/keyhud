@@ -45,7 +45,11 @@ git clone https://github.com/ukirose/keyhud.git && cd keyhud
 
 既定の Platinum は初代 Macintosh に寄せてあります。System 7 の Platinum のベージュ、1bit 時代のグレーの作り方であるディザ（市松）、直角と1pxの枠、そして macOS に今も同梱されている Geneva。進捗に使っている6色は 1977年の Apple ロゴのものです。
 
-配色は base16 の16スロットで持っていて、Paper / Night / Slate / Phosphor を同梱しています。設定ウィンドウでは名前ではなく実際の色で並ぶので、選ぶ前に見えます。
+同梱は Platinum / Paper / Night / Slate / Phosphor の5本だけです。設定ウィンドウでは名前ではなく実際の色で並ぶので、選ぶ前に見えます。
+
+その先は自分のファイルです。`~/Library/Application Support/KeyHUD/themes/` に base16 形式の `.yaml` を置くと一覧に出ます。base16 は 230 以上のスキームが既にある事実上の規格で、16 スロットの意味が固定されているため、他所で配布されているファイルをそのまま置いても動きます。初回起動時にサンプルを1つ書き出します。
+
+16 スロットすべてが揃っていないファイルは読み飛ばします。足りないぶんを補うと、ファイルに書いていない色で描くことになるからです。
 
 **構成**
 

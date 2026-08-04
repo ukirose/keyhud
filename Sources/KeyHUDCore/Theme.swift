@@ -67,16 +67,21 @@ struct Theme {
 
     // MARK: - the catalogue
 
-    /// Everything on offer, in the order it is shown. The identifier is what goes in the
+    /// The five that ship, in the order they are shown. The identifier is what goes in the
     /// settings file, so it outlives any renaming of the display name — `classic` is still
     /// `classic` although the palette is no longer called after a computer.
-    static let catalogue: [(id: String, theme: Theme)] = [
+    static let builtIn: [(id: String, theme: Theme)] = [
         ("classic", platinum),
         ("paper", paper),
         ("night", night),
         ("slate", slate),
         ("phosphor", phosphor),
     ]
+
+    /// What the settings window offers: the five, then whatever the user has put in the
+    /// themes folder. Read each time rather than cached, so dropping a file in and looking
+    /// at the window is the whole workflow — there is nothing to restart.
+    static var catalogue: [(id: String, theme: Theme)] { builtIn + ThemeFile.all() }
 
     /// The Macintosh, as it looked before it had colour to spare.
     ///
@@ -104,13 +109,20 @@ struct Theme {
         "base0C": "2b8a8a", "base0D": "2b6cb0", "base0E": "8a4a9c", "base0F": "8a5a3c",
     ]), fontFamily: nil)
 
-    /// Tokyo Night, the widely-shared base16 scheme by Enkia, kept because it is the one
-    /// palette here that a lot of people already have their editor set to.
+    /// A dark blue, for a dark room.
+    ///
+    /// This slot used to hold Tokyo Night's values, taken — as the values themselves show,
+    /// they match no published base16 port exactly — out of a terminal theme file that
+    /// happened to be on this machine. Tokyo Night is MIT, and MIT asks for its notice to
+    /// travel with any substantial portion; whether sixteen colour values are a substantial
+    /// portion is not a question worth having an opinion about when the alternative is to
+    /// pick sixteen of your own. Anyone who wants that palette can now drop the scheme file
+    /// itself into the themes folder, where it stays theirs.
     static let night = Theme(name: "Night", slots: hexSlots([
-        "base00": "1a1b26", "base01": "15161e", "base02": "33467c", "base03": "414868",
-        "base04": "787c99", "base05": "c0caf5", "base06": "cbccd1", "base07": "d5d6db",
-        "base08": "f7768e", "base09": "ff9e64", "base0A": "e0af68", "base0B": "9ece6a",
-        "base0C": "7dcfff", "base0D": "7aa2f7", "base0E": "bb9af7", "base0F": "d18616",
+        "base00": "12141c", "base01": "191c26", "base02": "252a38", "base03": "3d4457",
+        "base04": "6f7896", "base05": "c3cae0", "base06": "dde2f0", "base07": "f0f3fa",
+        "base08": "ef7a85", "base09": "f0a05e", "base0A": "e8c46a", "base0B": "8fce7e",
+        "base0C": "6ec7d4", "base0D": "6f9fe8", "base0E": "b285e0", "base0F": "c08a63",
     ]), fontFamily: nil)
 
     /// A neutral dark, for when a blue cast is not wanted. The greys carry no hue at all,
@@ -148,6 +160,14 @@ struct Theme {
 
     private static func hexSlots(_ dict: [String: String]) -> [String: NSColor] {
         dict.compactMapValues { color(hex: $0) }
+    }
+
+    /// The other direction, for writing the sample file out of a palette that already works.
+    static func hex(of colour: NSColor) -> String? {
+        guard let c = colour.usingColorSpace(.sRGB) else { return nil }
+        return String(format: "%02x%02x%02x", Int((c.redComponent * 255).rounded()),
+                      Int((c.greenComponent * 255).rounded()),
+                      Int((c.blueComponent * 255).rounded()))
     }
 
     static func color(hex: String) -> NSColor? {

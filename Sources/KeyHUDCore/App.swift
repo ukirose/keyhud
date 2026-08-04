@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpStatusItem()
         hud.learning = learning
         KeyboardLayout.load()
+        ThemeFile.installSampleIfFolderIsNew()
         hud.theme = Theme.load(source: learning.settings.themeSource)
         debugLog("theme: \(hud.theme.name) font=\(hud.theme.fontFamily ?? "system")")
         usage.invocationStats = stats

@@ -71,8 +71,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             w.center()
             window = w
         }
-        debugLog("settings show: delegate=\(window?.delegate == nil ? "nil" : "set") "
-                 + "visible=\(window?.isVisible ?? false)")
         // An agent is never the active application, so ordering the window front is not
         // enough on its own — without this it appears behind whatever the user was in.
         NSApp.activate(ignoringOtherApps: true)
@@ -133,6 +131,9 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var weekly: [(label: String, count: Int)] = []
     @Published private(set) var trend = ""
     @Published private(set) var hidden: (app: String, always: Bool)?
+    /// Read when the window opens rather than on every redraw: `Theme.catalogue` touches
+    /// the filesystem, and a SwiftUI body runs whenever anything at all changes.
+    @Published private(set) var themes: [(id: String, theme: Theme)] = Theme.builtIn
 
     private let actions: AppActions
     /// Set while `reload` overwrites `settings`, so refreshing the window does not write
@@ -151,11 +152,21 @@ final class SettingsModel: ObservableObject {
         weekly = actions.weeklyCounts()
         trend = actions.trend()
         hidden = actions.hiddenKeyboard()
+        themes = Theme.catalogue
     }
 
     var theme: Theme { Theme.load(source: settings.themeSource) }
     func writeDigest() { actions.writeDigest() }
     func openDataFolder() { actions.openDataFolder() }
+
+    /// Creates the folder if it is not there, because a button that opens nothing is worse
+    /// than no button — the user cannot tell "empty" from "broken".
+    func openThemeFolder() {
+        try? FileManager.default.createDirectory(at: ThemeFile.directory,
+                                                 withIntermediateDirectories: true)
+        ThemeFile.installSampleIfFolderIsNew()
+        NSWorkspace.shared.open(ThemeFile.directory)
+    }
 
     /// Bundle identifiers are what the sampler keys on because they are stable. They are
     /// not what anyone should be shown.
@@ -244,10 +255,14 @@ private struct SettingsView: View {
     private var themes: some View {
         section("配色") {
             VStack(spacing: 6) {
-                ForEach(Theme.catalogue, id: \.id) { entry in
+                ForEach(model.themes, id: \.id) { entry in
                     swatch(entry)
                 }
             }
+            // The five that ship are a starting point, not the offer. Everything else is a
+            // base16 file in a folder, which is why the folder needs a door.
+            Button("テーマフォルダを開く（base16 形式の .yaml）") { model.openThemeFolder() }
+                .font(face)
         }
     }
 
