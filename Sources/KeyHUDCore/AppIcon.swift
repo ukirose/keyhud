@@ -100,24 +100,10 @@ enum AppIcon {
     ///   the point size that produces it is found by drawing once and measuring, because
     ///   the ratio between the two is a property of the face and is not knowable up front.
     private static func stripedCommand(px: Int, ink inkTarget: CGFloat, theme: Theme) -> NSImage {
-        // A probe pass, thrown away. Type scales linearly, so one measurement of any size
-        // gives the size that lands on the target — no search, no constant to tune, and it
-        // stays right if the face is ever changed.
-        let probeSize = CGFloat(px) * 0.8
-        let probe = glyphBitmap(px: px, font: commandFont(size: probeSize), at: .zero)
-        guard let probeInk = inkBounds(of: probe) else {
+        guard let fit = fitted(px: px, ink: inkTarget) else {
             return solidFallback(px: px, theme: theme)
         }
-        let scale = inkTarget / probeInk.height
-        let font = commandFont(size: probeSize * scale)
-        // Where that ink will land once scaled, so the mark is centred by its own shape
-        // rather than by the box the type system would have put around it.
-        let predicted = CGRect(x: probeInk.minX * scale, y: probeInk.minY * scale,
-                               width: probeInk.width * scale, height: probeInk.height * scale)
-        let origin = CGPoint(x: (CGFloat(px) - predicted.width) / 2 - predicted.minX,
-                             y: (CGFloat(px) - predicted.height) / 2 - predicted.minY)
-
-        let rep = glyphBitmap(px: px, font: font, at: origin)
+        let rep = glyphBitmap(px: px, font: fit.font, at: fit.origin)
         let ctx = NSGraphicsContext(bitmapImageRep: rep)!
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = ctx
@@ -155,6 +141,56 @@ enum AppIcon {
         NSGraphicsContext.current?.flushGraphics()
         NSGraphicsContext.restoreGraphicsState()
         let image = NSImage(size: box.size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    /// The font size and draw origin that put ⌘'s ink exactly `ink` pixels tall, centred in
+    /// a `px` square.
+    ///
+    /// A probe pass, thrown away. Type scales linearly, so one measurement at any size
+    /// gives the size that lands on the target — no search, no constant to tune, and it
+    /// stays right if the face is ever changed. Centring uses the ink too, not the box the
+    /// type system would have put around it, because ⌘ sits in the middle of a line box
+    /// with ascent above and descent below and neither belongs to the mark.
+    static func fitted(px: Int, ink: CGFloat) -> (font: NSFont, origin: CGPoint)? {
+        let probeSize = CGFloat(px) * 0.8
+        guard let probeInk = inkBounds(of: glyphBitmap(px: px, font: commandFont(size: probeSize),
+                                                       at: .zero)) else { return nil }
+        let scale = ink / probeInk.height
+        let predicted = CGRect(x: probeInk.minX * scale, y: probeInk.minY * scale,
+                               width: probeInk.width * scale, height: probeInk.height * scale)
+        return (commandFont(size: probeSize * scale),
+                CGPoint(x: (CGFloat(px) - predicted.width) / 2 - predicted.minX,
+                        y: (CGFloat(px) - predicted.height) / 2 - predicted.minY))
+    }
+
+    /// ⌘ at a stated ink height, in one colour. The menu bar's icon.
+    ///
+    /// Shares the sizing above with the application icon rather than picking a point size
+    /// by eye, because "a point size that looks about right" is exactly what left the mark
+    /// two fifths of its box the first time.
+    static func mark(px: Int, ink: CGFloat, colour: NSColor, struckThrough: Bool) -> NSImage {
+        let font = fitted(px: px, ink: ink).map { $0 } ?? (commandFont(size: ink), CGPoint.zero)
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                   isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
+        NSAttributedString(string: "⌘", attributes: [.font: font.0, .foregroundColor: colour])
+            .draw(at: font.1)
+        if struckThrough {
+            NSColor.systemRed.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = max(1, CGFloat(px) / 12)
+            path.move(to: CGPoint(x: 1, y: CGFloat(px) / 2))
+            path.line(to: CGPoint(x: CGFloat(px) - 1, y: CGFloat(px) / 2))
+            path.stroke()
+        }
+        NSGraphicsContext.current?.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: CGSize(width: px, height: px))
         image.addRepresentation(rep)
         return image
     }

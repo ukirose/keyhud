@@ -50,22 +50,27 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         lastHidden = .some(hidden)
         debugLog("keyboard hidden in: \(hidden ?? "nothing")")
         guard let button = item?.button else { return }
-        // Set explicitly rather than left to the menu bar's default. ⌘ is a wide, open
-        // glyph with a lot of enclosed white, and at the text size it sat noticeably
-        // smaller than the symbol icons on either side of it — the one icon in the row
-        // that looked like it was apologising.
-        var attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 16, weight: .regular),
-            // Nudged down to sit on the same optical line as its neighbours; a larger
-            // glyph in a fixed-height bar rides high without it.
-            .baselineOffset: -1,
-        ]
-        if hidden != nil {
-            attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
-            attributes[.strikethroughColor] = NSColor.systemRed
-        }
-        button.attributedTitle = NSAttributedString(string: "⌘", attributes: attributes)
+        button.image = Self.barIcon(struck: hidden != nil)
+        button.imagePosition = .imageOnly
         button.toolTip = hidden.map { "\(name(of: $0)) では macOS が打鍵を隠しています。パネルは出ません。" }
+    }
+
+    /// The bar's mark, as an image rather than as text.
+    ///
+    /// It was an attributed string, and a string in the menu bar is laid out on a text
+    /// baseline in a bar sized for icons — so ⌘, which is wide and mostly enclosed white,
+    /// came out visibly smaller than the symbols on either side of it however the point
+    /// size was nudged. An image is stated in pixels and has no baseline to negotiate.
+    ///
+    /// Template only when nothing is wrong. A template image is recoloured by the system,
+    /// which is what makes it behave in dark mode and while the menu is open — and which
+    /// would also throw away the one colour the warning state depends on.
+    private static func barIcon(struck: Bool) -> NSImage {
+        // 18 of the 22 points the bar gives an icon, which is where the system's own
+        // symbols sit; the remainder is the breathing room they leave around them.
+        let image = AppIcon.mark(px: 22, ink: 18, colour: .labelColor, struckThrough: struck)
+        image.isTemplate = !struck
+        return image
     }
 
     /// A bundle identifier is what the sampler keys on, because it is stable. It is not what
