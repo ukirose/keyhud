@@ -59,7 +59,7 @@ final class HUDPanel {
     }
     /// Resolved once and reused: parsing a theme file on every hold would put file I/O
     /// on the path between pressing a key and seeing the panel.
-    var theme: Theme = .builtin
+    var theme: Theme = .platinum
     /// Everything one hold decides, decided once.
     ///
     /// These were eight mutable properties on this object, written by `show()` and by
@@ -123,6 +123,7 @@ final class HUDPanel {
         if currentHold?.appKey != appKey {
             currentHold = begin(appName: appName, appKey: appKey,
                                 sections: rawSections, mods: mods)
+            shownAt = ProcessInfo.processInfo.systemUptime
         }
         guard let currentHold else { hide(); return }
         draw(currentHold, mods: mods)
@@ -378,7 +379,21 @@ final class HUDPanel {
     /// hold as a continuation and skips positioning entirely.
     var hasActiveHold: Bool { currentHold != nil }
 
+    /// When the panel currently on screen went up.
+    ///
+    /// Only so the lifetime can be logged. Choosing how long a panel may stay up when no
+    /// keystroke can be seen — `Trigger.blindPanelBudget` — needs a distribution of how
+    /// long one normally stays up, and the first attempt to recover that from the log
+    /// failed for want of exactly this: with nothing written when a panel came down, a
+    /// chord 48 seconds after a panel appeared could not be told from a panel that had
+    /// been gone for 47 of them.
+    private var shownAt: TimeInterval?
+
     func hide() {
+        if let shownAt {
+            debugLog(String(format: "panel down after %.2fs", ProcessInfo.processInfo.systemUptime - shownAt))
+        }
+        shownAt = nil
         panel?.orderOut(nil)
         // One value, cleared in one place. It used to be eight properties and `hide()`
         // cleared four of them, which is how a hold kept inheriting the last one's frame,

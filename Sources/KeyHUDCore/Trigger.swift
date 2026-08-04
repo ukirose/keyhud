@@ -63,11 +63,30 @@ final class Trigger {
 
     private var tap: CFMachPort?
     private var pending: DispatchWorkItem?
+    /// The dismissal that stands in for a chord nobody could see. See `scheduleBlindDismissal`.
+    private var blind: DispatchWorkItem?
 
     /// A listen-only tap is gated by Input Monitoring, not Accessibility — and it is
     /// created successfully even when unpermitted, then silently receives nothing.
     /// So creation is never reported as success; `isReceiving` is the honest signal.
     private(set) var isReceiving = false
+
+    /// Whether macOS is hiding keystrokes right now. A closure so a test can say yes
+    /// without a password prompt on screen; see SecureInput.swift for what it costs us.
+    ///
+    /// Read when the panel goes up rather than when the hold arms, because a password
+    /// field can claim and release secure input inside those 250ms and the question only
+    /// matters at the end of them.
+    var secureInput: () -> Bool = { SecureInput.isActive }
+
+    /// How long the panel may stay up when no keystroke can be seen.
+    ///
+    /// The first attempt at measuring this was thrown out: nothing was logged when a panel
+    /// came *down*, so "shown, then a chord 48 seconds later" could not be told from "shown,
+    /// released, chord much later". `HUDPanel.hide` now records the lifetime, and 51 of them
+    /// give a median of 0.90s and a maximum of 4.19s — so four seconds is past where an
+    /// ordinary panel ends rather than in the middle of one.
+    var blindPanelBudget: TimeInterval = 4
 
     /// When the fn modifier was last seen on a modifier event.
     ///
@@ -121,7 +140,10 @@ final class Trigger {
         return true
     }
 
-    private func handle(_ type: CGEventType, _ event: CGEvent) {
+    /// Internal, not private, so a test can drive the tap without one: the whole hold
+    /// decision downstream of here is otherwise reachable only by pressing a real key on a
+    /// real keyboard, which is how two bugs once survived inside `HoldMachine`.
+    func handle(_ type: CGEventType, _ event: CGEvent) {
         isReceiving = true
 
         // macOS disables a tap that takes too long. Nothing here should be slow, but a
@@ -169,6 +191,43 @@ final class Trigger {
         apply(machine.step(.modifiers(mods, sides), at: Self.now))
     }
 
+    /// Take the panel down without having seen the keystroke that should have taken it down.
+    ///
+    /// The panel is withheld outright while the keyboard is hidden, so this covers only the
+    /// remaining gap: secure input claimed *during* a hold that had already raised one. A
+    /// password field appearing under a held ⌘ does exactly that. `flagsChanged` still
+    /// arrives so the release would eventually be seen, but `keyDown` does not, and `.key`
+    /// is the only thing that ends a hold short of letting go — so without this, holding ⌃
+    /// through ^A ^E ^K from that moment leaves the panel across the terminal for the whole
+    /// edit.
+    ///
+    /// Armed on every hold and cancelled with it, rather than only when the keyboard is
+    /// already hidden: whether it is hidden at the 250ms mark says nothing about whether it
+    /// will be a second later, and the work item costs nothing until it fires.
+    ///
+    /// What is synthesised is a chord rather than a release, and that is the whole point:
+    /// `.key` also latches `suppressed`, so the panel stays down until the modifier is
+    /// genuinely let go instead of springing back up, and it opens the post-chord grace
+    /// window. Every rule about what follows a chord is inherited rather than restated.
+    ///
+    /// It is a guess — the honest statement is "the reading budget ran out", not "a key was
+    /// pressed" — and it is confined to the case where a real answer is unobtainable.
+    private func scheduleBlindDismissal() {
+        let generation = machine.generation
+        blind?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.machine.firing, self.machine.generation == generation else { return }
+            // Asked now rather than when this was armed. A panel raised while the keyboard
+            // was visible needs no help leaving: the chord that ends it will be seen.
+            guard self.secureInput() else { return }
+            debugLog("blind dismissal after \(self.blindPanelBudget)s: the keyboard was hidden "
+                     + "mid-hold, so the panel cannot be told it is no longer needed")
+            self.apply(self.machine.step(.key(self.machine.mods), at: Self.now))
+        }
+        blind = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + blindPanelBudget, execute: work)
+    }
+
     private func apply(_ action: HoldMachine.Action) {
         switch action {
         case .nothing:
@@ -177,8 +236,19 @@ final class Trigger {
             let generation = machine.generation
             pending?.cancel()
             let work = DispatchWorkItem { [weak self] in
-                guard let self, self.machine.hold(generation: generation) else { return }
+                guard let self else { return }
+                // Refused before `hold()`, so the machine never enters its firing state.
+                // That matters more than skipping one call: `firing` is what lets ⇧ repaint
+                // the panel, what makes the release emit `.dismiss`, and what a late scrape
+                // checks before drawing. Returning after it would leave three separate
+                // guards each having to remember a panel that was never put up.
+                guard !self.secureInput() else {
+                    debugLog("panel withheld: macOS is hiding this app's keyboard")
+                    return
+                }
+                guard self.machine.hold(generation: generation) else { return }
                 self.onHold?()
+                self.scheduleBlindDismissal()
             }
             pending = work
             DispatchQueue.main.asyncAfter(deadline: .now() + holdThreshold, execute: work)
@@ -187,6 +257,8 @@ final class Trigger {
         case .dismiss:
             pending?.cancel()
             pending = nil
+            blind?.cancel()
+            blind = nil
             onRelease?()
         }
     }

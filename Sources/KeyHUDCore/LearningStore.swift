@@ -36,9 +36,17 @@ enum DataDir {
     }()
 }
 
+/// Timestamped, because a log without one cannot answer "did these two things happen at
+/// the same moment". Reasoning about whether a panel was drawn while secure input was on
+/// ran straight into that: the state is polled every two seconds and the lines sat next to
+/// each other, which is not the same as being simultaneous.
+private let launchedAt = ProcessInfo.processInfo.systemUptime
+
 func debugLog(_ message: @autoclosure () -> String) {
     guard ProcessInfo.processInfo.environment["KEYHUD_DEBUG"] == "1" else { return }
-    FileHandle.standardError.write(Data(("keyhud: " + message() + "\n").utf8))
+    let t = ProcessInfo.processInfo.systemUptime - launchedAt
+    FileHandle.standardError.write(
+        Data((String(format: "keyhud %8.3f  ", t) + message() + "\n").utf8))
 }
 
 /// Per-shortcut learning state, persisted locally.
@@ -69,14 +77,13 @@ final class LearningStore {
         var inverseKPI = true          // M4
         var weeklyDigest = true        // M5
         var hideMastered = false       // M6 — off by default; dimming is the softer default
-        /// "classic" is the Macintosh palette this app is drawn for, "ghostty" follows
-        /// ~/.config/ghostty/config, "builtin" is Tokyo Night, and anything else names one
-        /// of Ghostty's installed themes.
+        /// One of `Theme.catalogue`, which is the whole of what exists — a name from
+        /// outside it resolves to the default rather than to nothing.
         ///
-        /// The default used to be "ghostty", which meant a fresh install looked like
-        /// whatever terminal the machine happened to have — and nothing at all like the
-        /// screenshots. The panel's shape was designed around this palette; following
-        /// something else is a choice, not a starting point.
+        /// The default used to be to follow the terminal's own configuration, which meant
+        /// a fresh install looked like whatever terminal the machine happened to have, and
+        /// nothing at all like the screenshots. The panel's shape was designed around this
+        /// palette; anything else is a choice, not a starting point.
         var themeSource = "classic"
         /// "list" or "keymap".
         var layoutMode = "list"

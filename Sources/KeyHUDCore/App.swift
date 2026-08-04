@@ -8,6 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let stats = InvocationStats()
     private lazy var usage = UsageLog(learning: learning)
     private var statusMenu: StatusMenu?
+    private var settingsWindow: SettingsWindow?
+    /// Lives here rather than in the menu because it is about the frontmost app, which is
+    /// this object's business, and because what it learns will gate the panel rather than a
+    /// menu entry. It only measures for now.
+    private let secureInput = SecureInputWatch()
 
     private let dataDir = DataDir.url
 
@@ -16,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// away from and back, so the panel is instant on every hold after the first.
     private var cache: [pid_t: [MenuSection]] = [:]
     private var scraping: Set<pid_t> = []
+
 
     func applicationDidFinishLaunching(_ note: Notification) {
         setUpStatusItem()
@@ -46,11 +52,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                           paths: self.hud.shownPaths)
             }
         }
-        trigger.onRelease = { [weak self] in self?.hud.hide() }
+        // The panel's time on screen is what decides whether it was consulted, so its
+        // going down is as much a fact as its coming up. See `UsageLog.readTime`.
+        trigger.onRelease = { [weak self] in
+            self?.usage.notePanelHidden()
+            self?.hud.hide()
+        }
         trigger.onChord = { [weak self] mods, key in self?.creditChord(mods, key) }
         let tapCreated = trigger.start()
 
         usage.followFrontmostApp()
+        secureInput.start()
         installPreviewSignal()
 
         // Report honestly rather than optimistically: a listen-only tap is created fine
@@ -400,7 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - status menu
 
     private func setUpStatusItem() {
-        statusMenu = StatusMenu(actions: StatusMenu.Actions(
+        let actions = AppActions(
             settings: { [weak self] in self?.learning.settings ?? .init() },
             updateSettings: { [weak self] new in
                 guard let self else { return }
@@ -422,7 +434,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openDataFolder: { [weak self] in
                 guard let self else { return }
                 NSWorkspace.shared.open(self.dataDir)
-            }))
+            },
+            hiddenKeyboard: { [weak self] in
+                guard let app = self?.secureInput.hiddenApp else { return nil }
+                return (app, self?.secureInput.hiddenAppAlwaysHides ?? false)
+            })
+        settingsWindow = SettingsWindow(actions: actions)
+        statusMenu = StatusMenu(actions: actions,
+                                openSettings: { [weak self] in self?.settingsWindow?.show() })
+    }
+
+    /// Reopening the app — double-clicking it in the Finder, or picking it in Spotlight —
+    /// brings the settings window up.
+    ///
+    /// An `LSUIElement` agent has no Dock icon and no window, so without this, opening it a
+    /// second time appears to do nothing at all: the process is already running, macOS
+    /// activates it, and there is nothing on screen to show for it.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        settingsWindow?.show()
+        return true
     }
 
     private func frontmostKey() -> String {
@@ -444,6 +474,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// target can reach it with `@testable import` without the whole codebase having to be
 /// annotated `public` just to be tested.
 public func runKeyHUD() -> Never {
+    // Before anything else, because this mode is the build asking for artwork rather than
+    // the user asking for an agent: no status item, no event tap, no permission prompts.
+    if let i = CommandLine.arguments.firstIndex(of: "--write-iconset"),
+       i + 1 < CommandLine.arguments.count {
+        let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+        do {
+            try AppIcon.write(to: dir)
+            FileHandle.standardOutput.write(Data("wrote \(AppIcon.slots.count) sizes to \(dir.path)\n".utf8))
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("icon generation failed: \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let delegate = AppDelegate()

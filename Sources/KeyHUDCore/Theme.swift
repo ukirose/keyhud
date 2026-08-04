@@ -10,10 +10,12 @@ import Cocoa
 /// the learning states onto slots therefore stays coherent across every scheme instead
 /// of only the ones that happen to be conventional.
 ///
-/// Loading works from three sources, in order of fidelity:
-///   1. a base16 scheme file — exact, the slots are what the author wrote
-///   2. a Ghostty theme file — approximate; see `fromANSI` for what is inferred
-///   3. the built-in default
+/// Every palette here is written out in full, in this file. There used to be two, with
+/// roughly four hundred and sixty more read live out of another application's bundle —
+/// which made a colour picker that emptied itself if you moved that application to the
+/// trash, and a default whose stated justification was what that application happened to
+/// be configured to on one particular machine. Borrowing someone else's asset library is
+/// not a theme system. These are few and they are ours.
 struct Theme {
     var name: String
     var slots: [String: NSColor]
@@ -63,16 +65,18 @@ struct Theme {
 
     private func slot(_ key: String, _ fallback: NSColor) -> NSColor { slots[key] ?? fallback }
 
-    // MARK: - built-in
+    // MARK: - the catalogue
 
-    /// Tokyo Night, as base16. Chosen as the default because it is what this machine's
-    /// Ghostty config already selects, so an unconfigured launch still matches.
-    static let builtin = Theme(name: "Tokyo Night (built-in)", slots: hexSlots([
-        "base00": "1a1b26", "base01": "15161e", "base02": "33467c", "base03": "414868",
-        "base04": "787c99", "base05": "c0caf5", "base06": "cbccd1", "base07": "d5d6db",
-        "base08": "f7768e", "base09": "ff9e64", "base0A": "e0af68", "base0B": "9ece6a",
-        "base0C": "7dcfff", "base0D": "7aa2f7", "base0E": "bb9af7", "base0F": "d18616",
-    ]), fontFamily: nil)
+    /// Everything on offer, in the order it is shown. The identifier is what goes in the
+    /// settings file, so it outlives any renaming of the display name — `classic` is still
+    /// `classic` although the palette is no longer called after a computer.
+    static let catalogue: [(id: String, theme: Theme)] = [
+        ("classic", platinum),
+        ("paper", paper),
+        ("night", night),
+        ("slate", slate),
+        ("phosphor", phosphor),
+    ]
 
     /// The Macintosh, as it looked before it had colour to spare.
     ///
@@ -84,125 +88,60 @@ struct Theme {
     ///
     /// Geneva and Monaco ship with macOS to this day. Both are original Macintosh faces,
     /// so the type is period-correct without bundling anything.
-    static let classicMac = Theme(name: "Classic Macintosh", slots: hexSlots([
+    static let platinum = Theme(name: "Platinum", slots: hexSlots([
         "base00": "e8e4d8", "base01": "d6d1c2", "base02": "b9b3a2", "base03": "8b8678",
         "base04": "56534a", "base05": "1c1c18", "base06": "f2efe6", "base07": "fbfaf5",
         "base08": "e03a3e", "base09": "f5821f", "base0A": "fdb827", "base0B": "61bb46",
         "base0C": "00a0b0", "base0D": "009ddc", "base0E": "963d97", "base0F": "7b5b3a",
     ]), fontFamily: "Geneva", retro: true)
 
+    /// For a bright room. Warm white rather than pure white, because a panel of #ffffff
+    /// over a document that is also #ffffff has no edge at all.
+    static let paper = Theme(name: "Paper", slots: hexSlots([
+        "base00": "faf7f0", "base01": "f0ece3", "base02": "e0d9cc", "base03": "a8a094",
+        "base04": "6b6459", "base05": "2e2a24", "base06": "1a1712", "base07": "ffffff",
+        "base08": "c0392b", "base09": "c07a2b", "base0A": "b8942b", "base0B": "4a8a3c",
+        "base0C": "2b8a8a", "base0D": "2b6cb0", "base0E": "8a4a9c", "base0F": "8a5a3c",
+    ]), fontFamily: nil)
+
+    /// Tokyo Night, the widely-shared base16 scheme by Enkia, kept because it is the one
+    /// palette here that a lot of people already have their editor set to.
+    static let night = Theme(name: "Night", slots: hexSlots([
+        "base00": "1a1b26", "base01": "15161e", "base02": "33467c", "base03": "414868",
+        "base04": "787c99", "base05": "c0caf5", "base06": "cbccd1", "base07": "d5d6db",
+        "base08": "f7768e", "base09": "ff9e64", "base0A": "e0af68", "base0B": "9ece6a",
+        "base0C": "7dcfff", "base0D": "7aa2f7", "base0E": "bb9af7", "base0F": "d18616",
+    ]), fontFamily: nil)
+
+    /// A neutral dark, for when a blue cast is not wanted. The greys carry no hue at all,
+    /// so the accents are the only colour on screen and the progress gauge reads clearly.
+    static let slate = Theme(name: "Slate", slots: hexSlots([
+        "base00": "1c1f24", "base01": "24282f", "base02": "343a44", "base03": "4e5560",
+        "base04": "8a929e", "base05": "d5dae2", "base06": "e8ecf1", "base07": "f6f8fa",
+        "base08": "e5707b", "base09": "e0955c", "base0A": "dcc06a", "base0B": "8fc46b",
+        "base0C": "6ec4c4", "base0D": "74a8e8", "base0E": "b48ae0", "base0F": "b07a5a",
+    ]), fontFamily: nil)
+
+    /// A green phosphor tube. The greys are tinted toward the foreground rather than being
+    /// neutral, which is what a monitor with one colour of light actually looked like —
+    /// there was no grey on it, only dimmer green.
+    static let phosphor = Theme(name: "Phosphor", slots: hexSlots([
+        "base00": "0b0f0b", "base01": "121812", "base02": "1d271d", "base03": "2f4a2f",
+        "base04": "5f8f5f", "base05": "8fe08f", "base06": "b8f0b8", "base07": "e0ffe0",
+        "base08": "e07a6a", "base09": "e0a56a", "base0A": "e0d06a", "base0B": "7ae07a",
+        "base0C": "6ae0c0", "base0D": "6ac0e0", "base0E": "c06ae0", "base0F": "a08050",
+    ]), fontFamily: "Monaco")
+
     // MARK: - loading
 
+    /// Unknown names land on the default rather than on some other theme.
+    ///
+    /// They are not hypothetical: any settings file written before this catalogue existed
+    /// names a theme out of another application's bundle, or the word `ghostty`, or
+    /// `builtin`. All of those now mean nothing, and the honest answer to a name with no
+    /// palette behind it is the one the app ships set to.
     static func load(source: String) -> Theme {
-        switch source {
-        case "builtin": return builtin
-        case "classic": return classicMac
-        case "ghostty": return followingGhostty() ?? builtin
-        default:
-            // Anything else is the name of a Ghostty theme.
-            if let t = fromGhosttyTheme(named: source) { return t }
-            return builtin
-        }
-    }
-
-    /// Reads ~/.config/ghostty/config and adopts whatever theme and font it selects, so
-    /// the panel matches the terminal the user already looks at all day with no config
-    /// of its own.
-    static func followingGhostty() -> Theme? {
-        let cfg = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/ghostty/config")
-        guard let text = try? String(contentsOf: cfg, encoding: .utf8) else { return nil }
-        var themeName: String?
-        var font: String?
-        for line in text.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map {
-                $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-            }
-            guard parts.count == 2 else { continue }
-            if parts[0] == "theme" { themeName = parts[1] }
-            if parts[0] == "font-family" { font = parts[1] }
-        }
-        guard let themeName, var theme = fromGhosttyTheme(named: themeName) else { return nil }
-        theme.fontFamily = font
-        theme.name = "\(themeName) (Ghostty)"
-        return theme
-    }
-
-    static var ghosttyThemeDirectory: URL? {
-        let url = URL(fileURLWithPath: "/Applications/Ghostty.app/Contents/Resources/ghostty/themes")
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
-    static func availableGhosttyThemes() -> [String] {
-        guard let dir = ghosttyThemeDirectory,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path)
-        else { return [] }
-        return names.filter { !$0.hasPrefix(".") }.sorted()
-    }
-
-    static func fromGhosttyTheme(named name: String) -> Theme? {
-        guard let dir = ghosttyThemeDirectory,
-              let text = try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
-        else { return nil }
-        var ansi: [Int: NSColor] = [:]
-        var background: NSColor?
-        var foreground: NSColor?
-        var selection: NSColor?
-        for line in text.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2 else { continue }
-            switch parts[0] {
-            case "palette":
-                // "palette = 3=#e0af68" arrives here as key "palette", value "3=#e0af68".
-                let kv = parts[1].split(separator: "=", maxSplits: 1)
-                if kv.count == 2, let idx = Int(kv[0].trimmingCharacters(in: .whitespaces)),
-                   let c = color(hex: String(kv[1])) { ansi[idx] = c }
-            case "background": background = color(hex: parts[1])
-            case "foreground": foreground = color(hex: parts[1])
-            case "selection-background": selection = color(hex: parts[1])
-            default: break
-            }
-        }
-        guard let background, let foreground, ansi.count >= 8 else { return nil }
-        return Theme(name: name,
-                     slots: fromANSI(ansi: ansi, background: background,
-                                     foreground: foreground, selection: selection),
-                     fontFamily: nil)
-    }
-
-    /// base16 → ANSI is well defined; this is the other direction, and it is a heuristic.
-    /// base16 wants eight greys plus eight accents, while ANSI supplies eight colours and
-    /// eight brighter variants, so the greyscale ramp and base09/base0F (orange, brown —
-    /// colours ANSI simply does not have) are interpolated rather than read. Schemes
-    /// loaded from a real base16 file skip all of this and are exact.
-    private static func fromANSI(ansi: [Int: NSColor], background: NSColor,
-                                 foreground: NSColor, selection: NSColor?) -> [String: NSColor] {
-        func a(_ i: Int, _ fallback: NSColor) -> NSColor { ansi[i] ?? fallback }
-        let black = a(0, background)
-        let brightBlack = a(8, blend(background, foreground, 0.3))
-        let white = a(7, foreground)
-        let brightWhite = a(15, foreground)
-        let red = a(1, .systemRed)
-        let yellow = a(3, .systemYellow)
-
-        return [
-            "base00": background,
-            "base01": black,
-            "base02": selection ?? blend(background, foreground, 0.2),
-            "base03": brightBlack,
-            "base04": white,
-            "base05": foreground,
-            "base06": blend(foreground, brightWhite, 0.5),
-            "base07": brightWhite,
-            "base08": red,
-            "base09": blend(red, yellow, 0.5),          // orange: no ANSI equivalent
-            "base0A": yellow,
-            "base0B": a(2, .systemGreen),
-            "base0C": a(6, .systemTeal),
-            "base0D": a(4, .systemBlue),
-            "base0E": a(5, .systemPurple),
-            "base0F": blend(red, background, 0.35),     // brown: no ANSI equivalent
-        ]
+        catalogue.first { $0.id == source }?.theme ?? platinum
     }
 
     // MARK: - colour helpers

@@ -245,7 +245,7 @@ final class KeymapView: NSView {
         var shifted = false
     }
 
-    var theme: Theme = .builtin
+    var theme: Theme = .platinum
     /// keycap label (as printed) -> strongest state among the shortcuts on that key.
     var lit: [String: Lit] = [:]
     /// Same, for bindings reached through Fn. Drawn as a corner badge so the cap can show

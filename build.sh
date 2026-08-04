@@ -21,6 +21,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key>              <string>KeyHUD</string>
   <key>CFBundlePackageType</key>       <string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleIconFile</key>          <string>KeyHUD</string>
   <key>LSMinimumSystemVersion</key>    <string>13.0</string>
   <key>LSUIElement</key>               <true/>
 </dict>
@@ -32,6 +33,16 @@ PLIST
 swift build -c release --product KeyHUDApp
 cp "$(swift build -c release --product KeyHUDApp --show-bin-path)/KeyHUDApp" \
    "$APP/Contents/MacOS/KeyHUD"
+
+# The icon is drawn by the app itself, from the same palette the panel uses, on every
+# build. Nothing about it is checked in: a PNG in the repository is a decision made once
+# that stops agreeing with the code the moment the palette moves, and it needs an image
+# editor to change. `iconutil` ships with macOS.
+ICONSET="$(mktemp -d)/KeyHUD.iconset"
+mkdir -p "$APP/Contents/Resources"
+"$APP/Contents/MacOS/KeyHUD" --write-iconset "$ICONSET" >/dev/null
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/KeyHUD.icns"
+rm -rf "$(dirname "$ICONSET")"
 
 IDENTITY="-"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "KeyHUD Dev"; then

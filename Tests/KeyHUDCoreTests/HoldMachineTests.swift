@@ -23,6 +23,83 @@ final class HoldMachineTests: XCTestCase {
     /// The 250ms timer arming this generation fires.
     @discardableResult private func timer() -> Bool { m.hold(generation: m.generation) }
 
+    /// The first half of the gesture: down and straight back up, nothing typed.
+    ///
+    /// Almost every case here needs one, because a bare hold no longer asks for anything.
+    /// That is the point of the change, and `testABareHoldAsksForNothing` is what stops
+    /// this helper from quietly becoming the only thing under test.
+    @discardableResult private func tap(_ mods: Shortcut.Mods,
+                                        _ sides: Shortcut.Sides = .unknown) -> HoldMachine.Action {
+        _ = press(mods, sides)
+        wait(0.05)
+        let a = release()
+        wait(0.05)
+        return a
+    }
+
+    // MARK: - the gesture, and the defect it was measured against
+
+    /// The change itself. Holding a modifier asks for nothing at all.
+    ///
+    /// Every other case in this file makes the gesture first, so without this one they
+    /// would all still pass against a machine that armed on any press whatsoever — the
+    /// helper would be decorative and nothing would test what it is for.
+    func testABareHoldAsksForNothing() {
+        XCTAssertEqual(press([.command]), .nothing)
+        XCTAssertFalse(m.armed)
+        wait(2)
+        XCTAssertEqual(press([.command, .shift]), .nothing, "however long it is held")
+    }
+
+    /// ⌘⇥, and ⌃→ to change Spaces. The reason the gesture changed.
+    ///
+    /// Measured over 831 real chords: 35% of every panel ever shown lived under 0.6
+    /// seconds, taken down by the chord the user had been reaching for the whole time.
+    /// ⌃→ and ⌃← alone accounted for 44 of them. The panel was not being read, it was
+    /// being got out of the way — which is the same complaint CheatSheet carries about
+    /// ⌘⇥ and never resolved.
+    func testReachingForAppSwitcherOrSpacesShowsNothing() {
+        for (label, mods) in [("⌘⇥", Shortcut.Mods.command), ("⌃→", .control)] {
+            m = HoldMachine()
+            XCTAssertEqual(press(mods), .nothing, "\(label): pressing the modifier")
+            wait(0.6)                                  // a pause before deciding
+            XCTAssertEqual(type(mods), .nothing, "\(label): and then the key")
+            XCTAssertFalse(m.firing, "\(label) must never have raised a panel")
+        }
+    }
+
+    /// The gesture goes stale, so a tap that was part of something else does not arm a
+    /// hold made much later.
+    func testATapGoesStale() {
+        tap([.command])
+        wait(HoldMachine.doubleTapWindow)
+        XCTAssertEqual(press([.command]), .nothing)
+    }
+
+    /// A press long enough to be a hold is not a tap, so hold-release-hold is not the
+    /// gesture. Otherwise ⌘⇥ twice in a row — hold, switch, hold again — would arm.
+    func testALongPressIsNotATap() {
+        _ = press([.command])
+        wait(HoldMachine.tapMaxDuration + 0.01)
+        _ = release()
+        XCTAssertEqual(press([.command]), .nothing)
+    }
+
+    /// Nor is a press that had a chord in it, however brief. Typing ⌘C and immediately
+    /// pressing ⌘ again is not a request for help.
+    func testAChordMeansThePressWasNotATap() {
+        _ = press([.command])
+        _ = type([.command])
+        _ = release()
+        XCTAssertEqual(press([.command]), .nothing)
+    }
+
+    /// The gesture is per modifier: tapping ⌘ does not arm a hold of ⌃.
+    func testTheTapAndTheHoldMustBeTheSameModifier() {
+        tap([.command])
+        XCTAssertEqual(press([.control]), .nothing)
+    }
+
     // MARK: - the two bugs the review found
 
     /// Roll from ⌘ to ⌃ before the threshold and the panel used to appear almost at once:
@@ -30,11 +107,11 @@ final class HoldMachineTests: XCTestCase {
     /// already been let go, showing the ⌃ page after 10ms of ⌃. The threshold is the one
     /// constant the whole design rests on, and this walked straight past it.
     func testChangingWhatIsHeldRestartsTheClock() {
+        tap([.command])
         XCTAssertEqual(press([.command]), .arm)
         let first = m.generation
         XCTAssertEqual(press([.command, .control]), .arm, "a new key means a new hold")
         XCTAssertNotEqual(m.generation, first)
-        XCTAssertEqual(press([.control]), .arm, "and so does letting one go")
 
         // The timer from the ⌘ arming is stale and must do nothing.
         XCTAssertFalse(m.hold(generation: first))
@@ -42,10 +119,23 @@ final class HoldMachineTests: XCTestCase {
         XCTAssertTrue(timer(), "the current arming still fires on time")
     }
 
+    /// Rolling off the modifier that was tapped ends the request.
+    ///
+    /// Tap ⌘, hold ⌘, add ⌃, then let ⌘ go: what is held is now ⌃, and nobody asked for
+    /// the ⌃ page. This only applies before the panel is up — once it is, the same roll is
+    /// a `.refine` and narrows what is shown, which is the whole reason refining exists.
+    func testRollingOffTheTappedModifierStopsAsking() {
+        tap([.command])
+        XCTAssertEqual(press([.command]), .arm)
+        XCTAssertEqual(press([.command, .control]), .arm, "⌘ is still in it")
+        XCTAssertEqual(press([.control]), .nothing, "⌘ is not")
+    }
+
     /// "Do not re-arm until every modifier is released" was enforced only for the key that
     /// was already down — and that key emits no further events while held, so the rule was
     /// enforced by accident. Type ⌘A, keep ⌘ down, touch ⌃: a panel appeared mid-edit.
     func testAChordSuppressesUntilEverythingIsReleased() {
+        tap([.command])
         _ = press([.command])
         _ = type([.command])                                  // ⌘A
         XCTAssertEqual(press([.command, .control]), .nothing, "still mid-chord")
@@ -53,64 +143,62 @@ final class HoldMachineTests: XCTestCase {
         XCTAssertFalse(m.armed)
 
         _ = release()
-        XCTAssertEqual(press([.command]), .nothing,
-                       "letting go is no longer enough on its own — the grace window below")
-        _ = release()
-        wait(HoldMachine.graceAfterChord)
-        XCTAssertEqual(press([.command]), .arm, "a fresh press, once the board has been quiet")
+        tap([.command])
+        XCTAssertEqual(press([.command]), .arm, "letting go ends the gesture; this is a new one")
     }
 
-    // MARK: - a run of chords is one thought, not a series of requests for help
+    // MARK: - letting go ends the gesture, and nothing outlives it
 
     /// ^A ^E ^K with Control let go between them — how the Emacs layer is actually typed.
-    /// `suppressed` only covered a modifier that never came up, so every press in the run
-    /// armed and the panel flashed between chords. The line above used to read
-    /// "a fresh press after letting go is a hold", which is the gap, written down as the
-    /// intended behaviour.
     ///
-    /// The cost was not only noise. Everything the panel lists goes into `shownPaths`, and
-    /// a press within ten seconds of that scores as looked-up rather than recalled — so the
-    /// flash between two chords held the entire Control layer at zero. Two of the learning
-    /// store's four text-editing records sat at 0 with their presses logged.
-    func testARunOfChordsNeverArmsBetweenThem() {
-        XCTAssertEqual(press([.control]), .arm, "the first hold has nothing before it")
-        _ = type([.control])                                  // ^A
-        _ = release()
-
-        for chord in 2...5 {
-            wait(0.2)                                         // the pace of a fast run
-            XCTAssertEqual(press([.control]), .nothing, "chord \(chord) of the run")
+    /// Every press here arms, and that is the intended behaviour now. It did not used to be:
+    /// a one-second cooldown after each chord kept the panel away, because a panel that
+    /// flashed between chords marked everything it listed as looked-up and held whole layers
+    /// at zero. The harm was real and measured, but the cure was applied to the display to
+    /// protect a number, and the cost was that using one shortcut and immediately reaching
+    /// for the panel to find the next one did nothing at all.
+    ///
+    /// Arming is not showing. The 250ms threshold `Trigger` holds these against is what a
+    /// fast run never reaches, so the flash the cooldown was aimed at does not happen here
+    /// either — and if it does, `AppDelegate.readTime` now declines to record it, which is
+    /// where a scoring rule belongs.
+    func testEveryFreshPressAfterAReleaseArms() {
+        for chord in 1...5 {
+            tap([.control])
+            XCTAssertEqual(press([.control]), .arm, "chord \(chord) of the run")
             _ = type([.control])
             _ = release()
+            wait(0.2)                                         // the pace of a fast run
         }
     }
 
-    /// The other half of the same rule. A run must not be able to lock the panel out for
-    /// as long as the typing continues: stopping is what asking looks like.
-    func testAPauseAfterARunStillArms() {
-        _ = press([.control]); _ = type([.control]); _ = release()
-        wait(HoldMachine.graceAfterChord)
+    /// The rule that does survive, and the one the cooldown was mistaken for.
+    ///
+    /// A chord typed with the modifier still down is the same gesture continuing, so nothing
+    /// re-arms however the other modifiers move. Only lifting every trigger key ends it.
+    func testAChordDoesNotReArmWhileTheModifierStaysDown() {
+        tap([.control])
+        _ = press([.control])
+        _ = type([.control])
+        XCTAssertEqual(press([.control, .shift]), .nothing, "adding ⇧ is still the same gesture")
+        XCTAssertEqual(press([.control]), .nothing, "and so is taking it away again")
+        _ = release()
+        tap([.control])
         XCTAssertEqual(press([.control]), .arm)
     }
 
-    /// The boundary, from the other side, so the two tests above cannot both be satisfied
-    /// by a grace window of zero.
-    func testJustInsideTheGraceStaysQuiet() {
-        _ = press([.control]); _ = type([.control]); _ = release()
-        wait(HoldMachine.graceAfterChord - 0.01)
-        XCTAssertEqual(press([.control]), .nothing)
-    }
-
-    /// Plain typing must not start the grace, or a paragraph of prose would lock the panel
-    /// out for a second after every letter.
-    func testTypingWithoutModifiersDoesNotStartTheGrace() {
+    /// Plain typing is not a chord and must not suppress anything, or a paragraph of prose
+    /// would leave the next ⌘ press unable to ask for help.
+    func testTypingWithoutModifiersSuppressesNothing() {
         _ = type([])
+        tap([.command])
         XCTAssertEqual(press([.command]), .arm)
     }
 
     // MARK: - the ordinary path
 
     func testHoldingThenReleasing() {
+        tap([.command])
         XCTAssertEqual(press([.command]), .arm)
         XCTAssertTrue(timer())
         XCTAssertTrue(m.firing)
@@ -119,6 +207,7 @@ final class HoldMachineTests: XCTestCase {
     }
 
     func testReleasingBeforeTheThresholdShowsNothing() {
+        tap([.command])
         XCTAssertEqual(press([.command]), .arm)
         XCTAssertEqual(release(), .nothing, "nothing was showing, so nothing is dismissed")
         XCTAssertFalse(timer(), "and the timer that is now in flight must not fire")
@@ -130,6 +219,7 @@ final class HoldMachineTests: XCTestCase {
         XCTAssertEqual(press([.shift]), .nothing)
         XCTAssertFalse(m.armed)
 
+        tap([.command])
         _ = press([.command])
         timer()
         XCTAssertEqual(press([.command, .shift]), .refine)
@@ -143,6 +233,7 @@ final class HoldMachineTests: XCTestCase {
     /// A repeat of the same state is not a change, and repainting for it would be waste on
     /// the one path that has to stay instant.
     func testAnUnchangedFlagsEventDoesNothing() {
+        tap([.command])
         _ = press([.command])
         timer()
         XCTAssertEqual(press([.command]), .nothing)
@@ -155,6 +246,7 @@ final class HoldMachineTests: XCTestCase {
         var left = Shortcut.Sides(); left.command = .left
         var both = Shortcut.Sides(); both.command = .both
 
+        tap([.command], left)
         _ = press([.command], left)
         timer()
         XCTAssertEqual(press([.command], both), .refine)
@@ -164,11 +256,13 @@ final class HoldMachineTests: XCTestCase {
     /// Typing with no modifier down is not a chord, and must not lock out the next hold.
     func testPlainTypingDoesNotSuppress() {
         XCTAssertEqual(type([]), .nothing)
+        tap([.command])
         XCTAssertEqual(press([.command]), .arm)
     }
 
     /// A chord typed while the panel is up takes it down.
     func testAChordWhileShowingDismisses() {
+        tap([.command])
         _ = press([.command])
         timer()
         XCTAssertEqual(type([.command]), .dismiss)
@@ -179,17 +273,20 @@ final class HoldMachineTests: XCTestCase {
     /// release. Without a way to throw the hold away the panel stays up until some
     /// unrelated modifier is pressed.
     func testResetTakesDownAStrandedPanel() {
+        tap([.command])
         _ = press([.command])
         timer()
         XCTAssertEqual(m.reset(), .dismiss)
         XCTAssertFalse(m.firing)
         XCTAssertEqual(m.mods, [])
+        tap([.command])
         XCTAssertEqual(press([.command]), .arm, "and the next hold works normally")
     }
 
     /// State does not leak from one hold into the next.
     func testReleaseClearsEverything() {
         var left = Shortcut.Sides(); left.command = .left
+        tap([.command, .option], left)
         _ = press([.command, .option], left)
         timer()
         _ = release()

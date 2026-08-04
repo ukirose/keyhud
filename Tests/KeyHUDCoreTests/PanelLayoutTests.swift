@@ -425,7 +425,7 @@ extension PanelLayoutTests {
     func testThePanelIsNeverWiderThanItsCap() {
         keymapMode()
         let cap: CGFloat = 900
-        var b = PanelLayoutBuilder(style: PanelStyle(scale: 1, theme: .builtin),
+        var b = PanelLayoutBuilder(style: PanelStyle(scale: 1, theme: .night),
                                    learning: store, showProgress: false, keymap: false,
                                    currentAppKey: "test", appIcon: nil)
         b.maxWidth = cap
@@ -451,7 +451,7 @@ extension PanelLayoutTests {
     /// A panel that already fits is left alone — the retry must not shorten titles for
     /// nothing.
     func testAPanelInsideTheCapIsNotNarrowed() {
-        var b = PanelLayoutBuilder(style: PanelStyle(scale: 1, theme: .builtin),
+        var b = PanelLayoutBuilder(style: PanelStyle(scale: 1, theme: .night),
                                    learning: store, showProgress: false, keymap: false,
                                    currentAppKey: "test", appIcon: nil)
         b.maxWidth = 4000
@@ -481,7 +481,7 @@ extension PanelLayoutTests {
     /// "No cap" is the default, and it must not be a crash. `Int(Double.greatest… / 26)`
     /// traps rather than saturating.
     func testAnUncappedBuilderDoesNotTrap() {
-        let b = PanelLayoutBuilder(style: PanelStyle(scale: 1, theme: .builtin),
+        let b = PanelLayoutBuilder(style: PanelStyle(scale: 1, theme: .night),
                                    learning: store, showProgress: false, keymap: false,
                                    currentAppKey: "test", appIcon: nil)
         let layout = b.build(model([shortcut("保存", "S")]), allSections: [])

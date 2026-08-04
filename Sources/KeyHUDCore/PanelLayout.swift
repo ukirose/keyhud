@@ -167,7 +167,7 @@ struct PanelLayout {
 /// test is exactly what reaches the screen.
 final class PanelView: NSView {
     var layout = PanelLayout()
-    var theme: Theme = .builtin
+    var theme: Theme = .platinum
     var cornerRadius: CGFloat = 14
 
     override var isFlipped: Bool { true }

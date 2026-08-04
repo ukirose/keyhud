@@ -39,7 +39,27 @@ final class UsageLog {
     /// displayed can honestly be called assisted.
     private var shownPaths: Set<String> = []
     private var shownAt = Date.distantPast
+    /// `.distantFuture` while the panel is still on screen, so "how long has it been up"
+    /// and "how long was it up" are the same expression.
+    private var hiddenAt = Date.distantPast
     private var shownApp = ""
+
+    /// How long the panel has to be on screen before what it showed counts as looked up.
+    ///
+    /// Without a floor, a panel that flashed for a moment marked everything it listed as
+    /// consulted, and the chord typed straight after it — from memory, which is the thing
+    /// this app exists to reward — scored as assisted and earned nothing. Whole layers sat
+    /// at zero that way.
+    ///
+    /// That was fought at the display end for a while, by refusing to show a panel for a
+    /// second after any chord. It worked, and it made using one shortcut and immediately
+    /// reaching for the panel to find the next one do nothing at all. The rule belongs
+    /// here, where the claim it protects is made.
+    ///
+    /// Half a second is read off 51 real panel lifetimes on this machine: median 0.90s,
+    /// sixteen under 0.5s, four under 0.3s, the shortest 0.01s. A panel visible for a
+    /// hundredth of a second taught nobody anything.
+    static let readTime: TimeInterval = 0.5
 
     private var pendingChords: [String: DispatchWorkItem] = [:]
 
@@ -79,12 +99,29 @@ final class UsageLog {
 
     func notePanelShown(app: String, paths: [[String]]) {
         shownApp = app
-        shownAt = Date()
+        shownAt = Clock.now()
+        hiddenAt = .distantFuture
         shownPaths = Set(paths.map { $0.joined(separator: "\u{1F}") })
     }
 
-    private func wasAssisted(app: String, path: [String]) -> Bool {
-        guard app == shownApp, Date().timeIntervalSince(shownAt) < 10 else { return false }
+    /// The panel left the screen. Idempotent: only the first one after a showing counts,
+    /// because `hide()` is called on paths that can run twice for one panel.
+    func notePanelHidden() {
+        guard hiddenAt == .distantFuture else { return }
+        hiddenAt = Clock.now()
+    }
+
+    /// Internal rather than private so the floor can be tested. It is the whole reason the
+    /// display no longer has a cooldown, and setting it to zero passed all 164 tests — an
+    /// untested rule is not a rule.
+    func wasAssisted(app: String, path: [String]) -> Bool {
+        guard app == shownApp else { return false }
+        let now = Clock.now()
+        // Still up, or the moment it came down — whichever happened first. Measured this
+        // way rather than from `now` alone because a panel that showed for a moment and
+        // was dismissed does not become a consultation by the passing of time.
+        guard min(hiddenAt, now).timeIntervalSince(shownAt) >= Self.readTime,
+              now.timeIntervalSince(shownAt) < 10 else { return false }
         return shownPaths.contains(path.joined(separator: "\u{1F}"))
     }
     /// M4 — kept live in memory so opening the status menu costs nothing.
