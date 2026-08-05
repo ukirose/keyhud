@@ -61,7 +61,13 @@ enum ThemeFile {
             // their colours under `palette:` are read the same as the flat ones. Anything
             // richer than that is not what these files contain, and a real YAML parser
             // would be a dependency bigger than the app's own colour code.
-            let body = line.split(separator: "#", maxSplits: 1)[0]
+            // omittingEmptySubsequences must be false: a line that is only "#" — line
+            // four of the very sample this app writes — otherwise splits to an *empty
+            // array*, and [0] took the whole app down at launch. Found by the crash, not
+            // by the tests, because the sample test of the day carefully avoided parsing
+            // the real sample.
+            let body = line.split(separator: "#", maxSplits: 1,
+                                  omittingEmptySubsequences: false)[0]
             let parts = body.split(separator: ":", maxSplits: 1)
             guard parts.count == 2 else { continue }
             let key = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
@@ -100,7 +106,7 @@ enum ThemeFile {
 
     /// The shipped Platinum palette, written out in the file format, so the example is a
     /// palette that demonstrably works rather than a set of colours invented for a doc.
-    private static var sample: String {
+    static var sample: String {
         let slots = (0...15).map { i -> String in
             let key = String(format: "base%02X", i)
             let hex = Theme.platinum.slots[key].flatMap(Theme.hex(of:)) ?? "000000"

@@ -323,11 +323,16 @@ struct PanelLayoutBuilder {
         let keyFont = style.mono(style.bodySize, .medium)
         let nameFont = style.font(style.bodySize)
 
-        // No column heading. The gauges already say which column is which — full ones on
-        // the left, empty ones on the right — and a word naming what the eye has already
-        // understood is the same cost as the hint text that was removed for the same
-        // reason. `headerFont` stays because the column's top still aligns to where a
-        // heading would have sat, keeping the columns level with each other.
+        // No column heading for the learning columns: the gauges already say which is
+        // which — full ones on the left, empty ones on the right — and a word naming what
+        // the eye has already understood is the same cost as the hint text that was
+        // removed for the same reason. The system column is the exception, because
+        // nothing about a gauge says "this one is not the app's": it takes the heading
+        // slot every column already reserves for levelness.
+        if group.bucket == .system {
+            layout.add(SystemHotKeys.sectionName, font: headerFont,
+                       color: style.theme.secondary, at: origin)
+        }
         var y = origin.y + PanelLayout.height(headerFont) + lineGap
 
         // Column geometry from the widest member of each part, measured up front. The

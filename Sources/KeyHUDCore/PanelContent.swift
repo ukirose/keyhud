@@ -93,6 +93,11 @@ struct PanelContent {
     /// noisy, it is less useful. Dim says "you know this one" without spending attention.
     enum Bucket: Int, CaseIterable {
         case learning, unused, mastered
+        /// The symbolic-hotkey layer, held apart on purpose. These are not the app's
+        /// commands, and the user asked to see the two kinds side by side rather than
+        /// shuffled together by mastery — so system rows keep their own column however
+        /// well any one of them is known, and the row's own gauge still carries the state.
+        case system
     }
 
     struct Group {
@@ -127,10 +132,14 @@ struct PanelContent {
         var buckets: [Bucket: [Visible]] = [:]
         for item in rows {
             let bucket: Bucket
-            switch learning?.emphasis(app: appKey, path: item.path) ?? .none {
-            case .learning:   bucket = .learning
-            case .hallOfFame: bucket = .mastered
-            case .none:       bucket = .unused
+            if item.path.first == SystemHotKeys.sectionName {
+                bucket = .system
+            } else {
+                switch learning?.emphasis(app: appKey, path: item.path) ?? .none {
+                case .learning:   bucket = .learning
+                case .hallOfFame: bucket = .mastered
+                case .none:       bucket = .unused
+                }
             }
             buckets[bucket, default: []].append(item)
         }
@@ -145,6 +154,8 @@ struct PanelContent {
                 }
             case .unused, .mastered:
                 break   // menu order — stable position is the point
+            case .system:
+                break   // curated order — Spaces first because Spaces is what gets typed
             }
             return Group(bucket: bucket, items: items)
         }
@@ -156,6 +167,7 @@ struct PanelContent {
                         sections menuSections: [MenuSection], learning: LearningStore?,
                         hideDisabled: Bool, hideMastered: Bool,
                         textBindings: [Shortcut] = [],
+                        systemBindings: [Shortcut] = [],
                         canTypeFunctionModifier: Bool = true,
                         canTypeFunctionKeys: Bool = true) -> PanelContent {
         // The system text-editing layer is folded in as another source. It is in no menu
@@ -171,6 +183,14 @@ struct PanelContent {
         var sections = menuSections
         if !textBindings.isEmpty {
             sections.append(MenuSection(name: "テキスト編集", items: textBindings))
+        }
+        // And the symbolic hotkeys — Spaces, Mission Control, Spotlight — which are in no
+        // menu bar either, and which this machine's logs showed being typed 634 times in a
+        // day while the panel had nothing to say about them. A separate section rather
+        // than folded into the app's, because they are not the app's: the user asked to
+        // see both, apart.
+        if !systemBindings.isEmpty {
+            sections.append(MenuSection(name: SystemHotKeys.sectionName, items: systemBindings))
         }
         func visible(_ item: Shortcut) -> Bool {
             // A binding needing fn cannot be typed on a keyboard that resolves fn in its

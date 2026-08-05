@@ -7,14 +7,18 @@ import XCTest
 /// bundle at runtime, which meant the set of themes depended on what was installed and
 /// there was nothing stable to assert about it. There is now.
 final class ThemeTests: XCTestCase {
-    /// The set itself, written down.
+    /// The shipped set itself, written down.
     ///
-    /// Every other test in this file walks `catalogue` and checks what it finds there, so
-    /// deleting an entry satisfies all of them — confirmed by deleting one and watching
+    /// Every other test in this file walks the collection and checks what it finds there,
+    /// so deleting an entry satisfies all of them — confirmed by deleting one and watching
     /// nothing fail. A test that iterates the thing it is meant to pin does not pin it.
-    /// The order matters too: it is the order they are offered in.
-    func testTheCatalogueIsTheseFive() {
-        XCTAssertEqual(Theme.catalogue.map(\.id),
+    ///
+    /// Pinned on `builtIn`, not `catalogue`: the catalogue also carries whatever theme
+    /// files exist on the machine running the tests, and this suite has no business
+    /// asserting about the test runner's personal colour schemes — it did for a day, and
+    /// failed the moment the app wrote its own sample file.
+    func testTheShippedSetIsTheseFive() {
+        XCTAssertEqual(Theme.builtIn.map(\.id),
                        ["classic", "paper", "night", "slate", "phosphor"])
     }
 

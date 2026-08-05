@@ -57,6 +57,9 @@ final class HUDPanel {
     var textLayer: () -> [Shortcut] = {
         (!TextBindings.all.isEmpty && TextBindings.applyToFocusedElement()) ? TextBindings.all : []
     }
+    /// The symbolic-hotkey layer, seamed for the same reason: the live value depends on
+    /// this machine's System Settings, and a test needs the same answer every run.
+    var systemLayer: () -> [Shortcut] = { SystemHotKeys.cached }
     /// Resolved once and reused: parsing a theme file on every hold would put file I/O
     /// on the path between pressing a key and seeing the panel.
     var theme: Theme = .platinum
@@ -79,6 +82,7 @@ final class HUDPanel {
         /// Whether the system text-editing layer applies to what has focus. One
         /// Accessibility round trip, at the start, never per repaint.
         let textBindings: [Shortcut]
+        let systemBindings: [Shortcut]
         /// Width is pinned for the whole hold; height follows each page.
         let frame: CGSize
         /// Top-left corner, in screen coordinates.
@@ -153,7 +157,8 @@ final class HUDPanel {
         let visible = placementFrame(panel)
 
         let probe = Hold(appName: appName, appKey: appKey, sections: sections,
-                         textBindings: bindings, frame: .zero, anchor: .zero,
+                         textBindings: bindings, systemBindings: systemLayer(),
+                         frame: .zero, anchor: .zero,
                          screen: visible.size)
         let content = resolve(mods, in: probe)
         guard !content.hasNothingToShow else { return nil }
@@ -163,7 +168,8 @@ final class HUDPanel {
         debugLog("placing on \(visible.debugDescription) at \(anchor.debugDescription) "
                  + "for a \(Int(frame.width))x\(Int(frame.height)) page")
         return Hold(appName: appName, appKey: appKey, sections: sections,
-                    textBindings: bindings, frame: frame, anchor: anchor,
+                    textBindings: bindings, systemBindings: systemLayer(),
+                    frame: frame, anchor: anchor,
                     screen: visible.size)
     }
 
@@ -230,6 +236,7 @@ final class HUDPanel {
             learning: learning, hideDisabled: hideDisabled,
             hideMastered: settings.hideMastered,
             textBindings: hold.textBindings,
+            systemBindings: hold.systemBindings,
             canTypeFunctionModifier: canTypeFunctionModifier,
             canTypeFunctionKeys: canTypeFunctionKeys)
     }
@@ -370,7 +377,8 @@ final class HUDPanel {
     func layoutForTesting(_ model: PanelContent, minimum: CGSize = .zero) -> PanelLayout {
         let hold = Hold(appName: model.appName, appKey: model.appKey,
                         sections: [MenuSection(name: "test", items: model.rows.map(\.shortcut))],
-                        textBindings: [], frame: minimum, anchor: .zero, screen: .zero)
+                        textBindings: [], systemBindings: [],
+                        frame: minimum, anchor: .zero, screen: .zero)
         return (buildContent(model, in: hold, minimum: minimum).0 as! PanelView).layout
     }
 

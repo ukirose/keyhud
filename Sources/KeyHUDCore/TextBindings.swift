@@ -35,6 +35,8 @@ enum TextBindings {
         "moveToBeginningOfParagraph:": "行頭へ",
         "moveToEndOfParagraph:": "行末へ",
         "moveToBeginningOfDocument:": "先頭へ",
+        "moveToLeftEndOfLine:": "行の左端へ",
+        "moveToRightEndOfLine:": "行の右端へ",
         "moveToEndOfDocument:": "末尾へ",
         "moveForward:": "1文字進む",
         "moveBackward:": "1文字戻る",
@@ -109,7 +111,8 @@ enum TextBindings {
             // contain multi-stroke sequences, which this panel has no way to present.
             guard mods.isReachable, key.count == 1 else { return nil }
             guard let selector = firstSelector(action), let name = names[selector] else { return nil }
-            return Shortcut(path: ["テキスト編集", name], mods: mods, keyLabel: key.uppercased(),
+            return Shortcut(path: ["テキスト編集", name], mods: mods,
+                            keyLabel: MenuScraper.normalizeTypedKey(key),
                             source: .char, element: nil, enabled: true)
         }
         .sorted { $0.keyLabel < $1.keyLabel }
@@ -137,8 +140,15 @@ enum TextBindings {
             mods.insert(match.1)
             rest = rest.dropFirst()
         }
-        guard rest.count == 1, let ch = rest.first,
-              ch.isLetter || ch.isNumber || ch.isPunctuation || ch.isSymbol else { return nil }
+        guard rest.count == 1, let ch = rest.first else { return nil }
+        // The dictionaries write arrows and friends as the F700-block private-use
+        // characters NSEvent uses. Those are category Co — neither letter nor symbol — so
+        // the old predicate silently dropped every arrow binding: ^← was in the file, and
+        // never in the panel. normalizeTypedKey turns them into the same ←→↑↓ a typed
+        // chord produces, which is what makes them matchable at all.
+        let scalar = ch.unicodeScalars.first!.value
+        guard ch.isLetter || ch.isNumber || ch.isPunctuation || ch.isSymbol
+                || (0xF700...0xF8FF).contains(scalar) else { return nil }
         return (mods, String(ch))
     }
 }

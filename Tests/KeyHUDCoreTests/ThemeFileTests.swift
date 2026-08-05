@@ -98,25 +98,26 @@ final class ThemeFileTests: XCTestCase {
         XCTAssertNil(ThemeFile.parse(scheme(), fallbackName: "x")?.fontFamily)
     }
 
-    /// The sample the app writes into an empty folder has to be a file the app can read.
-    /// It is generated from a shipped palette, so this also catches `Theme.hex(of:)`
-    /// disagreeing with `Theme.color(hex:)`.
-    func testTheSampleItShipsIsReadable() {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("keyhud-themes-\(UUID().uuidString)")
-        setenv("KEYHUD_DATA_DIR", dir.path, 1)
-        defer { unsetenv("KEYHUD_DATA_DIR"); try? FileManager.default.removeItem(at: dir) }
+    /// The sample the app writes into an empty folder, parsed **as written** — the actual
+    /// string, headers and all, not a reconstruction of its interesting parts.
+    ///
+    /// The first version of this test rebuilt the colour lines by hand "because DataDir
+    /// resolves once per process", and the reconstruction politely omitted the one thing
+    /// that mattered: a comment line that is only "#", which crashed `parse` — and with it
+    /// the whole app, at launch, on the file the app itself had written. A test that
+    /// avoids the real artifact avoids the real bug.
+    func testTheSampleItShipsParsesAsWritten() {
+        let parsed = ThemeFile.parse(ThemeFile.sample, fallbackName: "example")
+        XCTAssertEqual(parsed?.name, "Example")
+        XCTAssertEqual(parsed?.slots.count, 16)
+        XCTAssertEqual(parsed?.slots["base00"], Theme.platinum.slots["base00"])
+        XCTAssertEqual(parsed?.slots["base0F"], Theme.platinum.slots["base0F"])
+        XCTAssertEqual(parsed?.fontFamily, "Geneva")
+        XCTAssertEqual(parsed?.retro, true)
+    }
 
-        // DataDir resolves once per process, so this can only be exercised through the
-        // text itself rather than through the folder it would normally be written to.
-        let platinum = Theme.platinum
-        let rebuilt = (0...15).compactMap { i -> String? in
-            let key = String(format: "base%02X", i)
-            return platinum.slots[key].flatMap(Theme.hex(of:)).map { "\(key.lowercased()): \"\($0)\"" }
-        }
-        XCTAssertEqual(rebuilt.count, 16, "every shipped colour must survive being written as hex")
-        let round = ThemeFile.parse(rebuilt.joined(separator: "\n"), fallbackName: "platinum")
-        XCTAssertEqual(round?.slots["base00"], platinum.slots["base00"])
-        XCTAssertEqual(round?.slots["base0F"], platinum.slots["base0F"])
+    /// The line that took the app down, pinned on its own: "#" with nothing after it.
+    func testABareCommentLineIsSurvivable() {
+        XCTAssertNotNil(ThemeFile.parse("#\n" + scheme() + "\n#", fallbackName: "x"))
     }
 }

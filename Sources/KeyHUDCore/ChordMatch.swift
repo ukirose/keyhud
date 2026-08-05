@@ -61,12 +61,14 @@ enum ChordMatch {
     enum Credit {
         /// A command from the frontmost app's menu. Countable on the keystroke alone.
         case menu(Shortcut)
+        /// A symbolic hotkey — Spaces, Mission Control, Spotlight. Countable alone.
+        case system(Shortcut)
         /// A system-wide text-editing binding. Real only if a text element has focus.
         case text(Shortcut)
 
         var shortcut: Shortcut {
             switch self {
-            case .menu(let item), .text(let item): return item
+            case .menu(let item), .system(let item), .text(let item): return item
             }
         }
         /// Whether the caller still has to confirm that typing goes somewhere.
@@ -78,11 +80,19 @@ enum ChordMatch {
 
     /// Resolves a chord against both tables, app first.
     ///
-    /// The app wins ties on purpose: an app that binds ⌃A to something of its own is doing
-    /// that *instead of* the system's binding, not as well as it, and crediting the system
-    /// name would record a command the user did not run.
+    /// The order is dispatch order, not preference. An *enabled* symbolic hotkey is
+    /// consumed by the window server before the app ever sees the event — an app that
+    /// lists ⌃↑ in its menu never receives it while Mission Control owns it, so crediting
+    /// the menu item would record a command that did not run. Disabled hotkeys are already
+    /// absent from the system table, which is what lets the app claim the chord the moment
+    /// the user turns the system's use of it off. The text layer stays last: it fires only
+    /// when nothing above wanted the chord and something accepts typing, and the app wins
+    /// ties against it because an app that binds ⌃A is doing that *instead of* the text
+    /// system's binding, not as well as it.
     static func credit(mods: Shortcut.Mods, key: String,
-                       menu: [MenuSection], text: [Shortcut]) -> Credit? {
+                       menu: [MenuSection], system: [Shortcut] = [],
+                       text: [Shortcut]) -> Credit? {
+        if let hit = find(mods: mods, key: key, among: system) { return .system(hit) }
         if let hit = find(mods: mods, key: key, in: menu) { return .menu(hit) }
         if let hit = find(mods: mods, key: key, among: text) { return .text(hit) }
         return nil

@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         usage.followFrontmostApp()
         secureInput.start()
+        DispatchQueue.global(qos: .utility).async { SystemHotKeys.refreshCache() }
         installPreviewSignal()
 
         // Report honestly rather than optimistically: a listen-only tap is created fine
@@ -125,6 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 sections = MenuScraper.scrape(pid: pid)
             }
+            // The system layer rides the same refresh: thirty window-server round trips
+            // belong here, off the main thread, not in the tap callback that credits
+            // chords — that path reads the cache this writes.
+            SystemHotKeys.refreshCache()
             let ms = Double(DispatchTime.now().uptimeNanoseconds - began) / 1_000_000
 
             DispatchQueue.main.async {
@@ -222,13 +227,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                  + "menu=\(cache[app.processIdentifier]?.count ?? -1) sections")
         guard let credit = ChordMatch.credit(mods: mods, key: key,
                                              menu: cache[app.processIdentifier] ?? [],
+                                             system: SystemHotKeys.cached,
                                              text: TextBindings.all) else {
             debugLog("chord matched nothing: \(mods.glyphs)\(key) in \(appKey)")
+            // A miss with no cache is not evidence about the app, it is evidence the menus
+            // were never read: the cache used to fill only when a panel was shown, so in
+            // any app the user typed in without ever holding a modifier, every menu chord
+            // missed forever. Measured across a day's logs: 282 of 691 misses — including
+            // all eleven of ⌘H, whose menu item was sitting unscraped the whole time.
+            // Scrape now, for the next press; this one is not retro-credited, because
+            // credit is for keystrokes, not for keystrokes we wish we had understood.
+            scrapeIfUnseen(pid: app.processIdentifier)
             return
         }
         usage.creditChordUse(app: appKey, path: credit.shortcut.path,
                              confirm: credit.needsTextFocus
                                  ? TextBindings.applyToFocusedElement : nil)
+    }
+
+    private func scrapeIfUnseen(pid: pid_t) {
+        guard cache[pid] == nil, !scraping.contains(pid) else { return }
+        scraping.insert(pid)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let sections = MenuScraper.scrape(pid: pid)
+            DispatchQueue.main.async {
+                self?.scraping.remove(pid)
+                // An empty scrape stays uncached for the same reason present() refuses to
+                // cache one: it describes the moment, not the app.
+                if !sections.isEmpty { self?.cache[pid] = sections }
+            }
+        }
     }
 
     // MARK: - preview

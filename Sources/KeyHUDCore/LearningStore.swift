@@ -545,8 +545,17 @@ final class LearningStore {
 
     private func today() -> String { Self.dayStamp.string(from: Clock.now()) }
 
+    /// System rows are bucketed globally, whatever app they were pressed in.
+    ///
+    /// A menu item's meaning belongs to its app, so its record is keyed by app. A Spaces
+    /// switch is the same skill everywhere — keyed per app, the day's 634 real ⌃←/⌃→
+    /// presses would have fragmented into a dozen half-learned copies of one ability, and
+    /// a shortcut mastered in the browser would show as untouched in the editor, which any
+    /// user would read as a bug. Routed here, in the one function every read and write
+    /// already goes through, rather than at each call site.
     private func key(_ app: String, _ path: [String]) -> String {
-        app + "\u{1F}" + path.joined(separator: "\u{1F}")
+        (path.first == SystemHotKeys.sectionName ? SystemHotKeys.learningApp : app)
+            + "\u{1F}" + path.joined(separator: "\u{1F}")
     }
 
     /// Transitions must be logged as they happen: "relapsed this week" is not derivable
