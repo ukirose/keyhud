@@ -22,15 +22,24 @@ final class ThemeTests: XCTestCase {
                        ["classic", "paper", "night", "slate", "phosphor"])
     }
 
+    /// And the shipped set has to actually reach the offer. Pinning `builtIn` alone
+    /// severed that: a catalogue rebuilt without it would have passed every test in this
+    /// file while the settings window offered nothing the app ships — confirmed by making
+    /// exactly that edit and watching the suite stay green.
+    func testTheCatalogueOpensWithTheShippedSet() {
+        XCTAssertEqual(Array(Theme.catalogue.prefix(Theme.builtIn.count).map(\.id)),
+                       Theme.builtIn.map(\.id))
+    }
+
     /// Identifiers are written into the settings file, so a duplicate or a rename is a
     /// silent change to what an existing install loads.
     func testEveryIdentifierIsDistinct() {
-        let ids = Theme.catalogue.map(\.id)
+        let ids = Theme.builtIn.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count)
     }
 
     func testEveryIdentifierLoadsItsOwnPalette() {
-        for entry in Theme.catalogue {
+        for entry in Theme.builtIn {
             XCTAssertEqual(Theme.load(source: entry.id).name, entry.theme.name)
         }
     }
@@ -54,7 +63,10 @@ final class ThemeTests: XCTestCase {
     /// colour, which is how a themed panel ends up with one control that is macOS blue.
     func testEveryPaletteFillsEverySlot() {
         let required = (0...15).map { String(format: "base%02X", $0) }
-        for entry in Theme.catalogue {
+        // `builtIn`, not `catalogue`: the catalogue also carries whatever theme files sit
+        // on the machine running the suite, and a low-contrast palette the *user* wrote is
+        // their taste, not this app's defect. It failed exactly that way once.
+        for entry in Theme.builtIn {
             for slot in required {
                 XCTAssertNotNil(entry.theme.slots[slot], "\(entry.theme.name) is missing \(slot)")
             }
@@ -64,7 +76,7 @@ final class ThemeTests: XCTestCase {
     /// Foreground and background have to be on opposite sides of the middle, or the panel
     /// is unreadable in a way no amount of layout work can fix.
     func testTextContrastsWithItsBackground() {
-        for entry in Theme.catalogue {
+        for entry in Theme.builtIn {
             let bg = entry.theme.background.usingColorSpace(.sRGB)!.brightnessComponent
             let fg = entry.theme.text.usingColorSpace(.sRGB)!.brightnessComponent
             XCTAssertGreaterThan(abs(fg - bg), 0.4, "\(entry.theme.name) has too little contrast")

@@ -21,6 +21,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// away from and back, so the panel is instant on every hold after the first.
     private var cache: [pid_t: [MenuSection]] = [:]
     private var scraping: Set<pid_t> = []
+    /// Chord-miss prefetches, tracked apart from `scraping` on purpose. They shared the
+    /// set for a day, and the review caught what that cost: present() guards on the set,
+    /// so a hold begun while a miss-triggered background scrape was running returned
+    /// without drawing anything — no panel for the whole hold, at the exact moment the
+    /// user had just typed something the app failed to name. Two scrapes of one pid can
+    /// now race; both write the same sections on the main queue, which is waste, not harm.
+    private var prefetching: Set<pid_t> = []
 
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -246,15 +253,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func scrapeIfUnseen(pid: pid_t) {
-        guard cache[pid] == nil, !scraping.contains(pid) else { return }
-        scraping.insert(pid)
+        guard cache[pid] == nil, !prefetching.contains(pid), !scraping.contains(pid)
+        else { return }
+        prefetching.insert(pid)
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let sections = MenuScraper.scrape(pid: pid)
             DispatchQueue.main.async {
-                self?.scraping.remove(pid)
+                self?.prefetching.remove(pid)
                 // An empty scrape stays uncached for the same reason present() refuses to
                 // cache one: it describes the moment, not the app.
-                if !sections.isEmpty { self?.cache[pid] = sections }
+                if !sections.isEmpty, self?.cache[pid] == nil { self?.cache[pid] = sections }
             }
         }
     }

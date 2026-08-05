@@ -470,7 +470,12 @@ struct PanelLayoutBuilder {
         if item.mods.contains(.option) { out.append("⌥") }
         if item.mods.contains(.shift) { out.append("⇧") }
         if item.mods.contains(.command) { out.append("⌘") }
-        out.append(item.keyLabel)
+        // "␣" is the matching vocabulary, not the display vocabulary. Measured on the
+        // rendered panel: at this size its ink is five pixels tall and the two side bars
+        // that distinguish it from an underscore are two — so ⌘Space, the one shortcut
+        // everybody already knows by name, read as ⌘_. The keymap's spacebar already says
+        // "space"; the rows now say the same word for the same key.
+        out.append(item.keyLabel == "␣" ? "space" : item.keyLabel)
         return out
     }
 

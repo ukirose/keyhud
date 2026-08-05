@@ -189,9 +189,28 @@ struct PanelContent {
         // day while the panel had nothing to say about them. A separate section rather
         // than folded into the app's, because they are not the app's: the user asked to
         // see both, apart.
+        //
+        // A chord the system layer holds is dead everywhere else: the window server
+        // consumes it before the app sees the event, which is the same fact ChordMatch
+        // orders its dispatch by. So a menu or text row on that chord is dropped here —
+        // Finder's 戻る is listed as ⌘[, this machine binds ⌘[ to window cycling, and a
+        // panel whose promise is "what actually fires" must not show a command that
+        // cannot. Drop the system binding in System Settings and the row comes back.
         if !systemBindings.isEmpty {
+            let taken = Set(systemBindings.map { chordIdentity($0) })
+            sections = sections.map { section in
+                MenuSection(name: section.name,
+                            items: section.items.filter { !taken.contains(chordIdentity($0)) })
+            }
             sections.append(MenuSection(name: SystemHotKeys.sectionName, items: systemBindings))
         }
+        /// One chord, one string — resolved to the physical key exactly as ChordMatch
+        /// resolves a typed chord, so "the panel dropped it" and "crediting would have
+        /// gone to the system row" are the same predicate and cannot drift apart.
+        func chordIdentity(_ item: Shortcut) -> String {
+            "\(item.mods.rawValue)\u{1F}\(KeyboardLayout.locate(item.keyLabel)?.cap ?? item.keyLabel)"
+        }
+
         func visible(_ item: Shortcut) -> Bool {
             // A binding needing fn cannot be typed on a keyboard that resolves fn in its
             // own firmware — 絵文字と記号 and the whole macOS 15 window-tiling block are

@@ -39,12 +39,32 @@ final class SystemHotKeysTests: XCTestCase {
         XCTAssertEqual(decoded?.1, "Q", "and the label is normalised like a typed chord")
     }
 
-    /// A binding that carries a printing character uses it — ⇧⌘/ is "/" — so the label
-    /// agrees with the menu scraper's vocabulary, not with the keycode table's guess.
-    func testAPrintingCharacterWinsOverTheKeycode() {
-        let raw = SystemHotKeys.Raw(modifiers: 0x20000 | 0x100000, keycode: 44,
-                                    character: UInt16(UnicodeScalar("/").value), enabled: true)
-        XCTAssertEqual(SystemHotKeys.decode(raw)?.1, "/")
+    /// The keycode wins when the two disagree — which they genuinely do: this machine's
+    /// ⌘backquote (next window) reports keycode 33 with character "@", a character from a
+    /// layout no key here produces. The first version of this test used a pair that
+    /// agreed, so reordering decode back to character-first — regressing the exact fix —
+    /// left every test green. A priority can only be tested by a disagreement.
+    func testTheKeycodeWinsWhenTheCharacterDisagrees() {
+        let raw = SystemHotKeys.Raw(modifiers: 0x100000, keycode: 33,
+                                    character: UInt16(UnicodeScalar("@").value), enabled: true)
+        let decoded = SystemHotKeys.decode(raw)
+        XCTAssertEqual(decoded?.1, "[", "keycode 33 is the [ key; the @ is another layout's story")
+        XCTAssertEqual(decoded?.0, [.command])
+    }
+
+    /// The shipped table itself, exercised through the default argument. Every other
+    /// snapshot test injects a dummy table, and for a day that meant the thirty-entry
+    /// payload this file exists to ship had zero coverage — emptying it left the whole
+    /// suite green while the most-pressed shortcut on the machine went back to nameless.
+    func testTheShippedTableNamesTheSpacesKeys() {
+        install([
+            79: .init(modifiers: 0x840000, keycode: 123, character: 0xFFFF, enabled: true),
+            81: .init(modifiers: 0x840000, keycode: 124, character: 0xFFFF, enabled: true),
+        ])
+        let rows = SystemHotKeys.snapshot()   // the real table, no injection
+        XCTAssertEqual(rows.map(\.path), [["システム", "左の操作スペースに移動"],
+                                          ["システム", "右の操作スペースに移動"]])
+        XCTAssertEqual(rows.map(\.keyLabel), ["←", "→"])
     }
 
     func testDisabledAndUnboundEntriesProduceNoRows() {

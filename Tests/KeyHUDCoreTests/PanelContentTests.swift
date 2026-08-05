@@ -269,3 +269,58 @@ extension PanelContentTests {
                        "the filtered-out F-key chord must not be advertised either")
     }
 }
+
+/// What happens when the system layer and an app's menu claim one chord.
+final class DeadChordTests: XCTestCase {
+    private func menuRow(_ name: String, _ mods: Shortcut.Mods, key: String) -> Shortcut {
+        Shortcut(path: ["移動", name], mods: mods, keyLabel: key, source: .char,
+                 element: AXUIElementCreateApplication(0), enabled: true)
+    }
+    private func systemRow(_ name: String, _ mods: Shortcut.Mods, key: String) -> Shortcut {
+        Shortcut(path: ["システム", name], mods: mods, keyLabel: key,
+                 source: .virtualKey, element: nil, enabled: true)
+    }
+
+    /// The panel's promise is "what actually fires". An enabled symbolic hotkey is eaten
+    /// by the window server before the app sees the event — the very fact ChordMatch
+    /// orders its crediting by — so a menu row on the same chord is a command that cannot
+    /// run, and showing it invites the user to press a key that will do something else.
+    /// Real case, from this machine: Finder lists 戻る as ⌘[, and ⌘[ is bound to window
+    /// cycling. Pressing it navigates nowhere.
+    func testAMenuRowOnASystemChordIsDropped() {
+        let content = PanelContent.resolve(
+            appName: "Finder", appKey: "finder", mods: [.command],
+            sections: [MenuSection(name: "移動", items: [
+                menuRow("戻る", [.command], key: "["),
+                menuRow("進む", [.command], key: "]"),
+            ])],
+            learning: nil, hideDisabled: true, hideMastered: false,
+            systemBindings: [systemRow("次のウインドウを操作対象にする", [.command], key: "[")])
+
+        XCTAssertEqual(content.rows.map(\.path.last),
+                       ["進む", "次のウインドウを操作対象にする"],
+                       "戻る cannot fire while the system owns ⌘[, so it is not shown")
+    }
+
+    /// And turning the system binding off in System Settings brings the row back — the
+    /// same release-and-reclaim the crediting side already promises.
+    func testTheMenuRowReturnsWhenTheSystemLetsGo() {
+        let content = PanelContent.resolve(
+            appName: "Finder", appKey: "finder", mods: [.command],
+            sections: [MenuSection(name: "移動", items: [menuRow("戻る", [.command], key: "[")])],
+            learning: nil, hideDisabled: true, hideMastered: false, systemBindings: [])
+        XCTAssertEqual(content.rows.map(\.path.last), ["戻る"])
+    }
+
+    /// A different chord on the same key survives: system ⌘[ must not shadow menu ⌥⌘[.
+    func testOnlyTheExactChordIsShadowed() {
+        let content = PanelContent.resolve(
+            appName: "Finder", appKey: "finder", mods: [.command, .option],
+            sections: [MenuSection(name: "移動", items: [
+                menuRow("しおり", [.command, .option], key: "["),
+            ])],
+            learning: nil, hideDisabled: true, hideMastered: false,
+            systemBindings: [systemRow("次のウインドウを操作対象にする", [.command], key: "[")])
+        XCTAssertEqual(content.rows.map(\.path.last), ["しおり"])
+    }
+}
