@@ -1,5 +1,6 @@
 import XCTest
 @testable import KeyHUDCore
+import ServiceManagement
 
 /// The part of the settings window that is not a view.
 ///
@@ -75,5 +76,62 @@ final class BarsTests: XCTestCase {
 
     func testNoWeeksAtAll() {
         XCTAssertEqual(Bars.heights([]), [])
+    }
+}
+
+/// Starting at login — the setting that decides whether the app exists tomorrow.
+final class LoginItemTests: XCTestCase {
+    /// A stand-in for the system, so the suite never registers the test runner's own
+    /// machine as launching KeyHUD at login. A test that changes the user's login items
+    /// on its way to passing has cost more than it proved.
+    private final class Fake: LoginItemService {
+        var status: SMAppService.Status = .notRegistered
+        var refuse: Error?
+        func register() throws {
+            if let refuse { throw refuse }
+            status = .enabled
+        }
+        func unregister() throws {
+            if let refuse { throw refuse }
+            status = .notRegistered
+        }
+    }
+
+    private var fake = Fake()
+    override func setUp() { super.setUp(); fake = Fake(); LoginItem.service = fake }
+    override func tearDown() { LoginItem.service = SystemLoginItem(); super.tearDown() }
+
+    func testTurningItOnAndOff() {
+        XCTAssertFalse(LoginItem.isEnabled)
+        XCTAssertNil(LoginItem.setEnabled(true))
+        XCTAssertTrue(LoginItem.isEnabled)
+        XCTAssertNil(LoginItem.setEnabled(false))
+        XCTAssertFalse(LoginItem.isEnabled)
+    }
+
+    /// The system can refuse — an unsigned build, a quarantined copy. The refusal has to
+    /// reach the surface rather than being swallowed into a checkbox that snaps back.
+    func testARefusalIsReported() {
+        fake.refuse = NSError(domain: "test", code: 1)
+        XCTAssertNotNil(LoginItem.setEnabled(true))
+        XCTAssertFalse(LoginItem.isEnabled, "and the state still reflects reality")
+    }
+
+    /// The window shows what happened, not what was asked for.
+    func testTheModelReadsTheStateBackFromTheSystem() {
+        var stored = LearningStore.Settings()
+        let model = SettingsModel(actions: AppActions(
+            settings: { stored }, updateSettings: { stored = $0 }, themeName: { "" },
+            weeklyCounts: { [] }, trend: { "" }, writeDigest: {}, openDataFolder: {},
+            hiddenKeyboard: { nil }))
+
+        model.setLaunchAtLogin(true)
+        XCTAssertTrue(model.launchesAtLogin)
+        XCTAssertNil(model.loginItemFailure)
+
+        fake.refuse = NSError(domain: "test", code: 1)
+        model.setLaunchAtLogin(false)
+        XCTAssertTrue(model.launchesAtLogin, "the system refused, so it is still on")
+        XCTAssertNotNil(model.loginItemFailure)
     }
 }

@@ -134,6 +134,10 @@ final class SettingsModel: ObservableObject {
     /// Read when the window opens rather than on every redraw: `Theme.catalogue` touches
     /// the filesystem, and a SwiftUI body runs whenever anything at all changes.
     @Published private(set) var themes: [(id: String, theme: Theme)] = Theme.builtIn
+    @Published private(set) var launchesAtLogin = false
+    /// Shown when the system refuses. A checkbox that snaps back with no explanation is
+    /// the worst of both — it looks broken and teaches nothing.
+    @Published private(set) var loginItemFailure: String?
 
     private let actions: AppActions
     /// Set while `reload` overwrites `settings`, so refreshing the window does not write
@@ -153,6 +157,19 @@ final class SettingsModel: ObservableObject {
         trend = actions.trend()
         hidden = actions.hiddenKeyboard()
         themes = Theme.catalogue
+        launchesAtLogin = LoginItem.isEnabled
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        if let error = LoginItem.setEnabled(on) {
+            loginItemFailure = "登録できませんでした: \(error.localizedDescription)"
+        } else {
+            loginItemFailure = nil
+        }
+        // Read back rather than assume. The system is the authority on whether this took,
+        // and a checkbox that shows what was asked for instead of what happened is a
+        // checkbox that lies the one time it matters.
+        launchesAtLogin = LoginItem.isEnabled
     }
 
     var theme: Theme { Theme.load(source: settings.themeSource) }
@@ -189,6 +206,7 @@ private struct SettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if let hidden = model.hidden { warning(hidden) }
+                startup
                 display
                 themes
                 toggles
@@ -295,6 +313,21 @@ private struct SettingsView: View {
             .clipShape(RoundedRectangle(cornerRadius: radius))
         }
         .buttonStyle(.plain)
+    }
+
+    /// Separate from the display toggles because it is not a display toggle: it is the
+    /// only setting here that changes whether the app exists tomorrow.
+    private var startup: some View {
+        section("起動") {
+            Toggle("ログイン時に自動で起動", isOn: Binding(
+                get: { model.launchesAtLogin },
+                set: { model.setLaunchAtLogin($0) }))
+            if let failure = model.loginItemFailure {
+                Text(failure).font(face)
+                    .foregroundStyle(Color(nsColor: t.slot("base08", .systemRed)))
+            }
+        }
+        .font(face).foregroundStyle(Color(nsColor: t.text)).toggleStyle(.checkbox)
     }
 
     private var toggles: some View {
