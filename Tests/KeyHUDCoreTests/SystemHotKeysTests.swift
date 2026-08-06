@@ -153,3 +153,50 @@ final class SystemLayerIntegrationTests: XCTestCase {
                      "menu records still belong to their app")
     }
 }
+
+/// The menu-bar mark, whose colours only matter when it is not a template.
+final class BarIconTests: XCTestCase {
+    private func inkColours(_ image: NSImage) -> Set<String> {
+        guard let rep = image.representations.first as? NSBitmapImageRep,
+              let d = rep.bitmapData else { return [] }
+        var out: Set<String> = []
+        for r in 0..<rep.pixelsHigh {
+            for c in 0..<rep.pixelsWide {
+                let i = r * rep.bytesPerRow + c * rep.samplesPerPixel
+                guard d[i + 3] > 200 else { continue }        // solid pixels only
+                out.insert("\(d[i]),\(d[i+1]),\(d[i+2])")
+            }
+        }
+        return out
+    }
+
+    /// The mark is drawn in the colour it is asked for.
+    ///
+    /// It went wrong the other way round: the menu bar asked for `labelColor`, which is
+    /// dynamic and had no view to resolve against, so it baked white — invisible on a
+    /// light menu bar in the one state that matters. The normal state hid it, because a
+    /// template image is recoloured by the system and never shows what is inside it.
+    func testTheMarkHonoursTheColourItIsGiven() {
+        let black = inkColours(AppIcon.mark(px: 22, ink: 18, colour: .black, struckThrough: false))
+        XCTAssertTrue(black.contains("0,0,0"), "asked for black, got \(black)")
+        XCTAssertFalse(black.contains("255,255,255"), "and nothing white")
+    }
+
+    /// And the warning keeps a colour of its own, whatever the glyph is drawn in.
+    ///
+    /// Asserted as "distinctly red", not as an exact triple. The first version of this
+    /// pinned `NSColor.systemRed`'s components and failed against a perfectly correct
+    /// image — systemRed is itself dynamic, so the number it reports in a test process is
+    /// not the number that reaches the bitmap. Pinning a value that moves is how a test
+    /// ends up describing the test runner instead of the code.
+    func testTheWarningIsRedRegardlessOfTheGlyphColour() {
+        let struck = inkColours(AppIcon.mark(px: 22, ink: 18, colour: .black, struckThrough: true))
+        let reds = struck.compactMap { key -> Bool? in
+            let c = key.split(separator: ",").compactMap { Int($0) }
+            guard c.count == 3 else { return nil }
+            return c[0] > 150 && c[0] > c[1] * 2 && c[0] > c[2] * 2
+        }
+        XCTAssertTrue(reds.contains(true), "no red line found in \(struck)")
+        XCTAssertTrue(struck.contains("0,0,0"), "and the glyph is still the colour asked for")
+    }
+}

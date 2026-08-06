@@ -50,7 +50,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         lastHidden = .some(hidden)
         debugLog("keyboard hidden in: \(hidden ?? "nothing")")
         guard let button = item?.button else { return }
-        button.image = Self.barIcon(struck: hidden != nil)
+        button.image = barIcon(struck: hidden != nil)
         button.imagePosition = .imageOnly
         button.toolTip = hidden.map { "\(name(of: $0)) では macOS が打鍵を隠しています。パネルは出ません。" }
     }
@@ -65,10 +65,21 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// Template only when nothing is wrong. A template image is recoloured by the system,
     /// which is what makes it behave in dark mode and while the menu is open — and which
     /// would also throw away the one colour the warning state depends on.
-    private static func barIcon(struck: Bool) -> NSImage {
-        // 18 of the 22 points the bar gives an icon, which is where the system's own
-        // symbols sit; the remainder is the breathing room they leave around them.
-        let image = AppIcon.mark(px: 22, ink: 18, colour: .labelColor, struckThrough: struck)
+    private func barIcon(struck: Bool) -> NSImage {
+        // Drawn inside the bar's own appearance, because `labelColor` is dynamic and this
+        // bitmap has no view to resolve it against. Left to itself it baked white — right
+        // on a dark menu bar and invisible on a light one, where the warning state would
+        // have shown a red line struck through nothing at all. It went unnoticed because
+        // the template flag hides the mistake in the normal state: a template image is
+        // recoloured by the system and its own colours never reach the screen.
+        let appearance = item?.button?.effectiveAppearance ?? NSApp.effectiveAppearance
+        var image = NSImage()
+        appearance.performAsCurrentDrawingAppearance {
+            // 18 of the 22 points the bar gives an icon, which is where the system's own
+            // symbols sit; the remainder is the breathing room they leave around them.
+            image = AppIcon.mark(px: 22, ink: 18, colour: .labelColor, struckThrough: struck)
+        }
+        // Only the warning keeps its own colours; red is the whole point of it.
         image.isTemplate = !struck
         return image
     }
